@@ -29,6 +29,9 @@ jobs:
       - name: Install Android build components
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Download and verify sherpa-onnx and wake-word model
+        run: ./scripts/prepare-android-build.sh
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -39,6 +42,19 @@ jobs:
             echo "::error::TARA debug APK build failed. Review the Gradle output above."
             exit 1
           fi
+
+      - name: Verify APK package, ARM64 libraries, and model assets
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk" || { echo "::error::Debug APK was not produced."; exit 1; }
+          unzip -tq "$apk"
+          listing="$(unzip -l "$apk")"
+          grep -Fq 'lib/arm64-v8a/libsherpa-onnx-jni.so' <<<"$listing"
+          grep -Fq 'lib/arm64-v8a/libonnxruntime.so' <<<"$listing"
+          grep -Fq 'assets/kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.onnx' <<<"$listing"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.utaraintellegence.tara' "
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "native-code: 'arm64-v8a'"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
