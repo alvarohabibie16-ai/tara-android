@@ -16,8 +16,9 @@ import java.util.concurrent.Executor
 
 class AndroidSpeechInput(
     context: Context,
+    private val onReady: () -> Unit,
     private val onResult: (String) -> Unit,
-    private val onError: (Int) -> Unit,
+    private val onRecognitionError: (Int) -> Unit,
 ) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
@@ -45,7 +46,11 @@ class AndroidSpeechInput(
 
     fun cancel() {
         finished = true
-        recognizer?.cancel()
+        try {
+            recognizer?.cancel()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "SpeechRecognizer cancellation failed", error)
+        }
         destroyRecognizer()
     }
 
@@ -63,7 +68,9 @@ class AndroidSpeechInput(
         }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onReadyForSpeech(params: Bundle?) {
+            onReady()
+        }
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -74,7 +81,7 @@ class AndroidSpeechInput(
             if (finished) return
             finished = true
             destroyRecognizer()
-            onError(error)
+            onRecognitionError(error)
         }
 
         override fun onResults(results: Bundle?) {
@@ -86,16 +93,29 @@ class AndroidSpeechInput(
                 ?.trim()
                 .orEmpty()
             destroyRecognizer()
-            if (transcript.isBlank()) onError(SpeechRecognizer.ERROR_NO_MATCH) else onResult(transcript)
+            if (transcript.isBlank()) {
+                onRecognitionError(SpeechRecognizer.ERROR_NO_MATCH)
+            } else {
+                onResult(transcript)
+            }
         }
 
         override fun onPartialResults(partialResults: Bundle?) = Unit
     }
 
     private fun destroyRecognizer() {
-        recognizer?.setRecognitionListener(null)
-        recognizer?.destroy()
+        val current = recognizer ?: return
         recognizer = null
+        try {
+            current.setRecognitionListener(null)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "SpeechRecognizer listener cleanup failed", error)
+        }
+        try {
+            current.destroy()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "SpeechRecognizer cleanup failed", error)
+        }
     }
 
     companion object {
@@ -116,7 +136,7 @@ class AndroidSpeechInput(
             }
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                callback(true)
+                callback(false)
                 return
             }
 

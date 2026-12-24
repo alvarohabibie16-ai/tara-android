@@ -11,11 +11,12 @@
     <string name="test_voice">Tes suara</string>
     <string name="status_ready">TARA siap. Tekan Mulai untuk mengaktifkan deteksi lokal.</string>
     <string name="status_starting">Menyiapkan model dan layanan mikrofon…</string>
+    <string name="status_checking_offline">Memeriksa dukungan pengenalan Bahasa Indonesia offline…</string>
     <string name="status_standby">Siaga. Ucapkan “Hey TARA”.</string>
     <string name="status_listening">TARA mendengarkan secara lokal. Gunakan notifikasi untuk berhenti.</string>
     <string name="status_detected">Wake word terdeteksi.</string>
     <string name="status_speaking">TARA sedang berbicara.</string>
-    <string name="status_command_listening">Silakan ucapkan perintah dalam bahasa Indonesia. Waktu mendengarkan dibatasi 12 detik.</string>
+    <string name="status_command_listening">Silakan ucapkan perintah dalam bahasa Indonesia. Waktu mendengarkan dibatasi 15 detik.</string>
     <string name="status_processing">Memproses perintah…</string>
     <string name="status_stopped">Layanan TARA dihentikan.</string>
     <string name="status_still_stopping">Sesi sebelumnya masih berhenti. Tunggu sebentar lalu coba lagi.</string>
@@ -34,10 +35,12 @@
     <string name="status_action_unavailable">Tidak ada aplikasi yang tersedia untuk tindakan tersebut.</string>
     <string name="status_action_opened">Perintah dibuka.</string>
     <string name="state_and_status">%1$s · %2$s</string>
+    <string name="diagnostics_title">Diagnostik alur suara · durasi tahap</string>
+    <string name="diagnostics_empty">Belum ada sesi suara. Diagnostik tidak menyimpan audio atau teks perintah.</string>
     <string name="voice_wake_response">Ya, aku di sini.</string>
     <string name="voice_offline_unavailable">Pengenalan suara bahasa Indonesia secara offline tidak tersedia. Audio tidak dikirim secara online.</string>
     <string name="voice_indonesian_offline_unavailable">Bahasa Indonesia offline tidak tersedia. Audio tidak dikirim secara online.</string>
-    <string name="voice_no_speech">Aku tidak mendengar perintah. Kembali ke siaga.</string>
+    <string name="voice_no_speech">Aku belum mendengar perintahmu.</string>
     <string name="voice_recognition_failed">Pengenalan ucapan gagal. Kembali ke siaga.</string>
     <string name="voice_return_to_standby">Baik, aku kembali ke mode siaga.</string>
     <string name="voice_action_opened">Perintah dibuka.</string>

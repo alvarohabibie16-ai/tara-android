@@ -19,6 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.utaraintellegence.tara.assistant.AssistantDiagnostics
 import com.utaraintellegence.tara.assistant.AndroidSpeechInput
 import com.utaraintellegence.tara.assistant.AssistantState
 import com.utaraintellegence.tara.assistant.TaraSpeaker
@@ -29,6 +30,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var speaker: TaraSpeaker? = null
     private var receiverRegistered = false
+    private var offlineSupportCheckInProgress = false
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -101,6 +103,10 @@ class MainActivity : AppCompatActivity() {
         }
         val message = WakeWordService.lastStatus ?: getString(R.string.status_ready)
         binding.statusText.text = getString(R.string.state_and_status, getString(stateLabel), message)
+        binding.diagnosticsText.text = AssistantDiagnostics.snapshot()
+            .take(12)
+            .joinToString(separator = "\n") { it.displayText() }
+            .ifBlank { getString(R.string.diagnostics_empty) }
         binding.startButton.isEnabled = !WakeWordService.isRunning
         binding.stopButton.isEnabled = WakeWordService.isRunning
     }
@@ -143,10 +149,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startWakeWordService() {
+        if (offlineSupportCheckInProgress) return
+        offlineSupportCheckInProgress = true
+        binding.startButton.isEnabled = false
+        binding.statusText.text = getString(R.string.status_checking_offline)
         var supportCheckFinished = false
         val resultTimeout = Runnable {
             if (!supportCheckFinished && !isFinishing && !isDestroyed) {
                 supportCheckFinished = true
+                offlineSupportCheckInProgress = false
+                binding.startButton.isEnabled = true
                 askOnlineRecognitionConsent()
             }
         }
@@ -154,40 +166,61 @@ class MainActivity : AppCompatActivity() {
         AndroidSpeechInput.checkIndonesianOnDeviceAvailability(this) { offlineAvailable ->
             if (supportCheckFinished) return@checkIndonesianOnDeviceAvailability
             supportCheckFinished = true
+            offlineSupportCheckInProgress = false
             window.decorView.removeCallbacks(resultTimeout)
             if (isFinishing || isDestroyed) return@checkIndonesianOnDeviceAvailability
             if (offlineAvailable) {
-                startWakeWordService(allowOnlineRecognition = false)
+                startWakeWordService(
+                    allowOnlineRecognition = false,
+                    onDeviceIndonesianAvailable = true,
+                )
             } else {
-                askOnlineRecognitionConsent()
+                askOnlineRecognitionConsent(onDeviceIndonesianAvailable = false)
             }
         }
     }
 
-    private fun askOnlineRecognitionConsent() {
+    private fun askOnlineRecognitionConsent(onDeviceIndonesianAvailable: Boolean = false) {
+        binding.startButton.isEnabled = true
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.online_stt_consent_title)
             .setMessage(R.string.online_stt_consent_message)
             .setPositiveButton(R.string.online_stt_consent_allow) { _, _ ->
-                startWakeWordService(allowOnlineRecognition = true)
+                startWakeWordService(
+                    allowOnlineRecognition = true,
+                    onDeviceIndonesianAvailable = onDeviceIndonesianAvailable,
+                )
             }
             .setNegativeButton(R.string.online_stt_consent_offline_only) { _, _ ->
-                startWakeWordService(allowOnlineRecognition = false)
+                startWakeWordService(
+                    allowOnlineRecognition = false,
+                    onDeviceIndonesianAvailable = onDeviceIndonesianAvailable,
+                )
             }
             .setNeutralButton(R.string.cancel) { dialog, _ -> dialog.dismiss() }
             .show()
     }
 
-    private fun startWakeWordService(allowOnlineRecognition: Boolean) {
+    private fun startWakeWordService(
+        allowOnlineRecognition: Boolean,
+        onDeviceIndonesianAvailable: Boolean,
+    ) {
         val intent = Intent(this, WakeWordService::class.java)
             .putExtra(WakeWordService.EXTRA_ALLOW_ONLINE_RECOGNITION, allowOnlineRecognition)
+            .putExtra(
+                WakeWordService.EXTRA_ON_DEVICE_INDONESIAN_AVAILABLE,
+                onDeviceIndonesianAvailable,
+            )
         try {
             ContextCompat.startForegroundService(this, intent)
+            binding.startButton.isEnabled = false
             binding.statusText.text = getString(R.string.status_starting)
         } catch (error: SecurityException) {
+            binding.startButton.isEnabled = true
             binding.statusText.text =
                 getString(R.string.status_start_failed, error.message ?: "permission")
         } catch (error: IllegalStateException) {
+            binding.startButton.isEnabled = true
             binding.statusText.text =
                 getString(R.string.status_start_failed, error.message ?: "service")
         }

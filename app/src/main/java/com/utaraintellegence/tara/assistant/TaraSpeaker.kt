@@ -27,6 +27,13 @@ class TaraSpeaker(
         speak(text) {}
     }
 
+    fun prepare() {
+        check(Looper.myLooper() == Looper.getMainLooper()) {
+            "TextToSpeech calls must be made on the main thread"
+        }
+        if (engine == null) initialize()
+    }
+
     fun speak(text: String, onComplete: (Boolean) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper()) {
             "TextToSpeech calls must be made on the main thread"
@@ -35,9 +42,7 @@ class TaraSpeaker(
         pendingCompletion = onComplete
         if (ready) {
             speakPending()
-        } else if (engine == null) {
-            initialize()
-        }
+        } else prepare()
     }
 
     override fun shutdown() {
@@ -65,10 +70,15 @@ class TaraSpeaker(
         initializationTimeout = timeout
         mainHandler.postDelayed(timeout, INIT_TIMEOUT_MS)
 
-        engine = TextToSpeech(appContext) { status ->
-            mainHandler.post {
-                if (myGeneration == generation) onInitialized(status, myGeneration)
+        try {
+            engine = TextToSpeech(appContext) { status ->
+                mainHandler.post {
+                    if (myGeneration == generation) onInitialized(status, myGeneration)
+                }
             }
+        } catch (error: RuntimeException) {
+            Log.e(TAG, "Text-to-Speech engine could not be created", error)
+            fail(R.string.tts_engine_unavailable)
         }
     }
 
@@ -127,6 +137,12 @@ class TaraSpeaker(
 
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String?) {
+            mainHandler.post {
+                if (myGeneration == generation) fail(R.string.tts_speak_failed)
+            }
+        }
+
+        override fun onError(utteranceId: String?, errorCode: Int) {
             mainHandler.post {
                 if (myGeneration == generation) fail(R.string.tts_speak_failed)
             }

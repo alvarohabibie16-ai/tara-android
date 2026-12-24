@@ -27,7 +27,10 @@ class VoiceCommandProcessor(
             "jam berapa sekarang", "jam berapa" -> VoiceCommand.Say(
                 "Sekarang pukul ${DateTimeFormatter.ofPattern("HH.mm", locale).format(now)}."
             )
-            "tanggal berapa sekarang", "tanggal berapa", "tanggal hari ini" -> VoiceCommand.Say(
+            "tanggal berapa sekarang",
+            "hari ini tanggal berapa",
+            "tanggal berapa",
+            "tanggal hari ini" -> VoiceCommand.Say(
                 "Hari ini tanggal ${DateTimeFormatter.ofPattern("d MMMM y", locale).format(now)}."
             )
             "buka kamera", "buka camera" -> VoiceCommand.Open(LaunchTarget.CAMERA)
@@ -36,7 +39,10 @@ class VoiceCommandProcessor(
                 "Kamu bisa bertanya jam dan tanggal, meminta buka kamera atau pengaturan, " +
                     "mengatakan bantuan, atau mengatakan berhenti."
             )
-            "berhenti", "stop" -> VoiceCommand.StopSession
+            "berhenti",
+            "berhenti mendengarkan",
+            "hentikan mendengarkan",
+            "stop" -> VoiceCommand.StopSession
             else -> VoiceCommand.Say("Maaf, aku belum memahami perintah itu. Coba ulangi.")
         }
     }

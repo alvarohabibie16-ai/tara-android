@@ -26,6 +26,7 @@ import com.k2fsa.sherpa.onnx.OnlineStream
 import com.utaraintellegence.tara.MainActivity
 import com.utaraintellegence.tara.R
 import com.utaraintellegence.tara.assistant.AndroidSpeechInput
+import com.utaraintellegence.tara.assistant.AssistantDiagnostics
 import com.utaraintellegence.tara.assistant.AssistantState
 import com.utaraintellegence.tara.assistant.LaunchTarget
 import com.utaraintellegence.tara.assistant.TaraSpeaker
@@ -68,11 +69,7 @@ class WakeWordService : Service() {
                 try {
                     recorder.release()
                 } finally {
-                    try {
-                        stream.release()
-                    } finally {
-                        spotter.release()
-                    }
+                    stream.release()
                 }
             }
         }
@@ -85,16 +82,23 @@ class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile
     private var captureSession: CaptureSession? = null
+    @Volatile
+    private var cachedSpotter: KeywordSpotter? = null
     private var worker: Thread? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var speaker: TaraSpeaker? = null
     private var speechInput: AndroidSpeechInput? = null
     private var commandTimeout: Runnable? = null
-    private var recognitionSupportTimeout: Runnable? = null
     private var lastWakeWordAt = 0L
     private var latestStartId = 0
     private var allowOnlineRecognition = false
+    private var onDeviceIndonesianAvailable = false
     private var pendingLaunchTarget: LaunchTarget? = null
+    private var wakeWordDetectedAt = 0L
+    private var wakeWordRestartRequestedAt = 0L
+    private var wakeWordCaptureStartedAt = 0L
+    private var sttStartedAt = 0L
+    private var ttsStartedAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -125,6 +129,8 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
         allowOnlineRecognition = intent?.getBooleanExtra(EXTRA_ALLOW_ONLINE_RECOGNITION, false) ?: false
+        onDeviceIndonesianAvailable =
+            intent?.getBooleanExtra(EXTRA_ON_DEVICE_INDONESIAN_AVAILABLE, false) ?: false
 
         try {
             enterForeground(buildNotification(getString(R.string.notification_preparing)))
@@ -156,6 +162,7 @@ class WakeWordService : Service() {
             acquireWakeLock()
             publishStatus(AssistantState.STANDBY, getString(R.string.status_starting))
             startWakeWordCapture(runGeneration)
+            getSpeaker().prepare()
         } catch (error: SecurityException) {
             finishRun(runGeneration, getString(R.string.status_microphone_required), startId)
         } catch (error: RuntimeException) {
@@ -166,6 +173,7 @@ class WakeWordService : Service() {
 
     private fun startWakeWordCapture(runGeneration: Long) {
         if (!isCurrentRun(runGeneration)) return
+        wakeWordRestartRequestedAt = SystemClock.elapsedRealtime()
         synchronized(stateLock) {
             if (worker?.isAlive == true || audioThread?.isAlive == true) return
             currentState = AssistantState.STANDBY
@@ -195,6 +203,8 @@ class WakeWordService : Service() {
                 }
             }
             if (!isCurrentRun(runGeneration)) return
+            wakeWordCaptureStartedAt = SystemClock.elapsedRealtime()
+            recordDiagnostic("WAKE_WORD_RESTARTED", wakeWordRestartRequestedAt)
 
             detectedWakeWord = processAudio(newSession, runGeneration)
         } catch (error: SecurityException) {
@@ -212,6 +222,9 @@ class WakeWordService : Service() {
         } finally {
             try {
                 localSession?.release()
+                if (detectedWakeWord && failure == null) {
+                    recordDiagnostic("WAKE_WORD_AUDIO_RELEASED", wakeWordDetectedAt)
+                }
             } catch (error: RuntimeException) {
                 if (failure == null) {
                     failure = getString(R.string.status_runtime_failed, error.message ?: "audio cleanup")
@@ -224,6 +237,9 @@ class WakeWordService : Service() {
                 if (captureSession === localSession) captureSession = null
                 if (worker === Thread.currentThread()) worker = null
                 if (audioThread === Thread.currentThread()) audioThread = null
+            }
+            if (!detectedWakeWord || failure != null || !isCurrentRun(runGeneration)) {
+                releaseCachedSpotter(localSession?.spotter)
             }
             val result = failure
             mainHandler.post {
@@ -238,10 +254,10 @@ class WakeWordService : Service() {
     }
 
     private fun createSession(): CaptureSession {
-        val spotter = KeywordSpotter(
+        val spotter = cachedSpotter ?: KeywordSpotter(
             assetManager = assets,
             config = createWakeWordSpotterConfig(),
-        )
+        ).also { cachedSpotter = it }
         var stream: OnlineStream? = null
         var recorder: AudioRecord? = null
         var success = false
@@ -276,9 +292,15 @@ class WakeWordService : Service() {
             if (!success) {
                 recorder?.release()
                 stream?.release()
-                spotter.release()
             }
         }
+    }
+
+    private fun releaseCachedSpotter(expected: KeywordSpotter? = null) {
+        val current = cachedSpotter ?: return
+        if (expected != null && current !== expected) return
+        cachedSpotter = null
+        current.release()
     }
 
     private fun processAudio(current: CaptureSession, runGeneration: Long): Boolean {
@@ -297,6 +319,7 @@ class WakeWordService : Service() {
                 current.spotter.decode(current.stream)
                 if (current.spotter.getResult(current.stream).keyword.isNotBlank()) {
                     current.spotter.reset(current.stream)
+                    wakeWordDetectedAt = SystemClock.elapsedRealtime()
                     return true
                 }
             }
@@ -307,8 +330,9 @@ class WakeWordService : Service() {
     private fun onWakeWordDetected(runGeneration: Long) {
         if (!isCurrentRun(runGeneration) || currentState != AssistantState.STANDBY) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastWakeWordAt < WAKE_WORD_COOLDOWN_MS) return
+        if (lastWakeWordAt != 0L && now - lastWakeWordAt < WAKE_WORD_COOLDOWN_MS) return
         lastWakeWordAt = now
+        recordDiagnostic("WAKE_WORD_DETECTED", wakeWordCaptureStartedAt)
         publishStatus(AssistantState.WAKE_WORD_DETECTED, getString(R.string.status_detected))
         speakForState(
             runGeneration = runGeneration,
@@ -334,86 +358,89 @@ class WakeWordService : Service() {
         onComplete: (Boolean) -> Unit,
     ) {
         if (!isCurrentRun(runGeneration)) return
+        ttsStartedAt = SystemClock.elapsedRealtime()
+        recordDiagnostic("TTS_START")
         publishStatus(AssistantState.SPEAKING, getString(R.string.status_speaking))
         getSpeaker().speak(text) { success ->
-            if (isCurrentRun(runGeneration)) onComplete(success)
+            if (isCurrentRun(runGeneration)) {
+                if (success) recordDiagnostic("TTS_COMPLETED", ttsStartedAt)
+                else recordDiagnostic("TTS_ERROR", ttsStartedAt)
+                onComplete(success)
+            }
         }
     }
 
     private fun startCommandRecognition(runGeneration: Long) {
         if (!isCurrentRun(runGeneration)) return
         publishStatus(AssistantState.LISTENING, getString(R.string.status_command_listening))
-        val supportTimeout = Runnable {
-            if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
-                reportRecognitionFailure(
-                    runGeneration,
-                    getString(R.string.status_recognition_error),
-                    getString(R.string.voice_recognition_failed),
-                )
-            }
-        }
-        recognitionSupportTimeout = supportTimeout
-        mainHandler.postDelayed(supportTimeout, RECOGNITION_SUPPORT_TIMEOUT_MS)
-        AndroidSpeechInput.checkIndonesianOnDeviceAvailability(this) { offlineAvailable ->
-            recognitionSupportTimeout?.let(mainHandler::removeCallbacks)
-            recognitionSupportTimeout = null
-            if (!isCurrentRun(runGeneration) || currentState != AssistantState.LISTENING) return@checkIndonesianOnDeviceAvailability
-            if (!offlineAvailable && !allowOnlineRecognition) {
-                reportRecognitionFailure(
-                    runGeneration,
-                    getString(R.string.status_offline_unavailable),
-                    getString(R.string.voice_offline_unavailable),
-                )
-                return@checkIndonesianOnDeviceAvailability
-            }
-
-            val input = AndroidSpeechInput(
-                context = this,
-                onResult = { transcript ->
-                    if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
-                        cancelCommandTimeout()
-                        speechInput = null
-                        processCommand(runGeneration, transcript)
-                    }
-                },
-                onError = { error ->
-                    if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
-                        cancelCommandTimeout()
-                        speechInput = null
-                        val message = when (error) {
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                            SpeechRecognizer.ERROR_NO_MATCH ->
-                                getString(R.string.voice_no_speech)
-                            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-                            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                                getString(R.string.voice_indonesian_offline_unavailable)
-                            else -> getString(R.string.voice_recognition_failed)
-                        }
-                        reportRecognitionFailure(
-                            runGeneration,
-                            getString(R.string.status_recognition_error),
-                            message,
-                        )
-                    }
-                },
+        if (!onDeviceIndonesianAvailable && !allowOnlineRecognition) {
+            recordDiagnostic("STT_ERROR")
+            reportRecognitionFailure(
+                runGeneration,
+                getString(R.string.status_offline_unavailable),
+                getString(R.string.voice_offline_unavailable),
             )
-            speechInput = input
-            try {
-                input.start(
-                    useOnDeviceRecognition = offlineAvailable,
-                    allowOnlineRecognition = allowOnlineRecognition,
-                )
-                scheduleCommandTimeout(runGeneration)
-            } catch (error: RuntimeException) {
-                speechInput?.cancel()
-                speechInput = null
-                Log.e(TAG, "SpeechRecognizer could not start", error)
-                reportRecognitionFailure(
-                    runGeneration,
-                    getString(R.string.status_recognition_error),
-                    getString(R.string.voice_recognition_failed),
-                )
-            }
+            return
+        }
+
+        val input = AndroidSpeechInput(
+            context = this,
+            onReady = {
+                if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
+                    recordDiagnostic("STT_READY", sttStartedAt)
+                    publishStatus(AssistantState.LISTENING, getString(R.string.status_command_listening))
+                }
+            },
+            onResult = {
+                if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
+                    cancelCommandTimeout()
+                    speechInput = null
+                    recordDiagnostic("STT_RESULT", sttStartedAt)
+                    recordDiagnostic("COMMAND_RECEIVED")
+                    processCommand(runGeneration, it)
+                }
+            },
+            onRecognitionError = { error ->
+                if (isCurrentRun(runGeneration) && currentState == AssistantState.LISTENING) {
+                    cancelCommandTimeout()
+                    speechInput = null
+                    recordDiagnostic("STT_ERROR", sttStartedAt)
+                    val message = when (error) {
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                        SpeechRecognizer.ERROR_NO_MATCH ->
+                            getString(R.string.voice_no_speech)
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                            getString(R.string.voice_indonesian_offline_unavailable)
+                        else -> getString(R.string.voice_recognition_failed)
+                    }
+                    reportRecognitionFailure(
+                        runGeneration,
+                        getString(R.string.status_recognition_error),
+                        message,
+                    )
+                }
+            },
+        )
+        speechInput = input
+        sttStartedAt = SystemClock.elapsedRealtime()
+        recordDiagnostic("STT_START_REQUESTED")
+        try {
+            input.start(
+                useOnDeviceRecognition = onDeviceIndonesianAvailable,
+                allowOnlineRecognition = allowOnlineRecognition,
+            )
+            scheduleCommandTimeout(runGeneration)
+        } catch (error: RuntimeException) {
+            speechInput?.cancel()
+            speechInput = null
+            Log.e(TAG, "SpeechRecognizer could not start", error)
+            recordDiagnostic("STT_ERROR", sttStartedAt)
+            reportRecognitionFailure(
+                runGeneration,
+                getString(R.string.status_recognition_error),
+                getString(R.string.voice_recognition_failed),
+            )
         }
     }
 
@@ -436,8 +463,6 @@ class WakeWordService : Service() {
     private fun cancelCommandTimeout() {
         commandTimeout?.let(mainHandler::removeCallbacks)
         commandTimeout = null
-        recognitionSupportTimeout?.let(mainHandler::removeCallbacks)
-        recognitionSupportTimeout = null
     }
 
     private fun reportRecognitionFailure(
@@ -454,8 +479,11 @@ class WakeWordService : Service() {
 
     private fun processCommand(runGeneration: Long, transcript: String) {
         if (!isCurrentRun(runGeneration)) return
+        val commandStartedAt = SystemClock.elapsedRealtime()
         publishStatus(AssistantState.PROCESSING, getString(R.string.status_processing))
-        when (val command = VoiceCommandProcessor().process(transcript)) {
+        val command = VoiceCommandProcessor().process(transcript)
+        recordDiagnostic("COMMAND_PROCESSED", commandStartedAt)
+        when (command) {
             is VoiceCommand.Say -> speakForState(runGeneration, command.text) {
                 returnToStandby(runGeneration, getString(R.string.status_standby))
             }
@@ -545,6 +573,7 @@ class WakeWordService : Service() {
         cancelCommandTimeout()
         speechInput?.cancel()
         speechInput = null
+        releaseCachedSpotter()
         releaseWakeLock()
         leaveForeground()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -582,6 +611,7 @@ class WakeWordService : Service() {
         speaker = null
         current?.active = false
         current?.stopRecording()
+        if (worker?.isAlive != true) releaseCachedSpotter()
         releaseWakeLock()
         leaveForeground()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -599,6 +629,11 @@ class WakeWordService : Service() {
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, buildNotification(message))
         }
+        sendStatusBroadcast()
+    }
+
+    private fun recordDiagnostic(name: String, startedAtMillis: Long? = null) {
+        AssistantDiagnostics.record(name, startedAtMillis)
         sendStatusBroadcast()
     }
 
@@ -725,6 +760,7 @@ class WakeWordService : Service() {
         const val ACTION_STATUS = "com.utaraintellegence.tara.action.WAKE_WORD_STATUS"
         const val ACTION_LAUNCH_COMPLETED = "com.utaraintellegence.tara.action.LAUNCH_COMPLETED"
         const val EXTRA_ALLOW_ONLINE_RECOGNITION = "allow_online_recognition"
+        const val EXTRA_ON_DEVICE_INDONESIAN_AVAILABLE = "on_device_indonesian_available"
 
         private val stateLock = Any()
 
@@ -753,7 +789,6 @@ class WakeWordService : Service() {
         private const val STOP_REQUEST_CODE = 8203
         private const val LAUNCH_REQUEST_CODE = 8204
         private const val WAKE_WORD_COOLDOWN_MS = 3_000L
-        private const val RECOGNITION_SUPPORT_TIMEOUT_MS = 5_000L
-        private const val COMMAND_TIMEOUT_MS = 12_000L
+        private const val COMMAND_TIMEOUT_MS = 15_000L
     }
 }
