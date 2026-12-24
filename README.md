@@ -5,11 +5,19 @@ TARA adalah aplikasi Android berbahasa Indonesia untuk asisten pribadi. Package:
 ## Status implementasi
 
 - **Tahap A — fondasi Android:** tersedia dan sudah berhasil dikompilasi melalui GitHub Actions.
-- **Tahap B — wake word lokal:** source sherpa-onnx KWS, model GigaSpeech, foreground service, izin mikrofon/notifikasi, notifikasi Stop, `AudioRecord`, dan wakelock sudah ditambahkan. Verifikasi build Tahap B sedang menjadi bagian dari run GitHub Actions berikutnya; akurasi dan kestabilan pada Infinix X6831 belum diuji.
-- **Tahap C — Text-to-Speech:** respons “Ya, aku di sini.” dan tombol uji suara sudah ditambahkan. Ketersediaan bahasa Indonesia bergantung pada mesin dan data TTS di perangkat.
+- **Tahap B — wake word lokal:** APK berhasil dibangun dan diverifikasi memuat sherpa-onnx KWS, model GigaSpeech, konfigurasi token, foreground service, izin mikrofon/notifikasi, notifikasi Stop, `AudioRecord`, dan wakelock. Deteksi aktual dan kestabilan pada Infinix X6831 belum diuji langsung.
+- **Tahap C — Text-to-Speech:** respons “Ya, aku di sini.” dan tombol uji suara sudah dikompilasi. Ketersediaan bahasa Indonesia bergantung pada mesin dan data TTS di perangkat; pemutaran belum diuji langsung.
 - **Tahap D — arsitektur:** kontrak modul untuk STT, percakapan, pencarian, pengingat, peluncur aplikasi, pembaca notifikasi, draf balasan, serta gerbang konfirmasi tersedia. Belum ada implementasi untuk kemampuan-kemampuan tersebut.
 
 Model KWS yang dipilih dilatih dengan GigaSpeech berbahasa Inggris. Arsip model memiliki checksum SHA-256 yang diverifikasi, dan token BPE `▁HE Y ▁TA RA` cocok dengan token `▁HE`, `Y`, `▁TA`, `RA` di vocabulary model. Itu memverifikasi konfigurasi aset, bukan akurasi pengenalan di perangkat atau berbagai aksen.
+
+## Audit teknis
+
+- sherpa-onnx Android AAR `1.12.20`: SHA-256 `e3905b1258b577d8d374db798618602ceaaff5805cbf9b356ab25267cd98144d`.
+- Model `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`: SHA-256 arsip `f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a`.
+- Workflow sukses pada 24 Desember 2026: APK debug 43,524,036 byte; pemeriksaan ZIP, application ID, library `arm64-v8a`, dan file model di dalam APK berhasil.
+- Model memproses sampel audio lokal; audio tidak dikirim ke jaringan atau disimpan oleh aplikasi.
+- Batas yang belum diverifikasi: kualitas deteksi dunia nyata, perilaku saat layar terkunci di XOS, kebijakan pembatasan baterai OEM, dan ketersediaan suara Indonesia pada ponsel target.
 
 ## Kompatibilitas dan privasi
 
