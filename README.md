@@ -46,7 +46,7 @@ APK debug berada di `app/build/outputs/apk/debug/app-debug.apk`. APK debug memak
 
 1. Buka tab **Actions** di repository dan jalankan **Build TARA Android**.
 2. Tunggu job **Build ARM64 debug APK** selesai dengan status sukses.
-3. Unduh artifact `tara-debug-arm64` dari halaman run; artifact tersedia selama tujuh hari.
+3. Unduh artifact `tara-stage-d-arm64` dari halaman run; artifact tersedia selama tujuh hari.
 4. Pasang `app-debug.apk` pada ponsel ARM64. Jika diminta, izinkan instalasi dari sumber tempat APK dibuka.
 5. Buka TARA, tekan **Tes suara** untuk memeriksa mesin TTS, lalu tekan **Mulai deteksi Hey TARA** dan setujui izin mikrofon serta notifikasi.
 6. Jika pengenalan Bahasa Indonesia offline tidak tersedia, pilih **Setuju untuk perintah** hanya jika bersedia audio perintah diproses oleh layanan pengenalan Android melalui internet, atau pilih **Wake word saja** untuk tetap memakai wake word tanpa STT online.
