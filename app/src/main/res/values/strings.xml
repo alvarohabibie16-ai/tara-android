@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TARA</string>
+    <string name="tagline">UTARA Intelligence</string>
+    <string name="foundation_title">Fondasi aplikasi</string>
+    <string name="foundation_description">Aplikasi TARA berhasil dipasang. Tahap ini menyiapkan struktur Android dan tampilan dasar sebelum fitur asisten ditambahkan.</string>
+    <string name="feature_status">Status: fitur suara dan wake word belum aktif.</string>
+    <string name="privacy_note">Mikrofon belum digunakan. Fitur yang belum tersedia tidak berjalan di latar belakang.</string>
+</resources>

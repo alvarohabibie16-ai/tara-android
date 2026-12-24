@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tara" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/tara_primary</item>
+        <item name="colorSecondary">@color/tara_secondary</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+    </style>
+</resources>

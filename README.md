@@ -1,44 +1,43 @@
-# TARA — UTARA Personal AI Assistant
+# TARA — UTARA Intelligence
 
-Prototipe Android pribadi untuk kata pemicu **Hey TARA**. Pengembangan awal dilakukan dari HP; GitHub Actions membangun APK di cloud.
+TARA adalah aplikasi Android berbahasa Indonesia yang dibangun bertahap sebagai fondasi asisten pribadi. Package aplikasi: `com.utaraintellegence.tara`.
 
-## Tahap 3: uji wake word
+## Status saat ini
 
-Prototipe sherpa-onnx menggunakan model GigaSpeech berbahasa Inggris, memproses audio secara lokal, dan mendeteksi frasa `Hey TARA` dalam uji awal saat aplikasi terbuka. Akurasi 5/5 pada uji singkat di perangkat belum membuktikan keandalan umum.
+**Tahap A — fondasi Android:** source Kotlin, Gradle Kotlin DSL, AndroidX, Material Design, tampilan awal, dan konfigurasi target ARM64 tersedia.
 
-## Tahap 4: uji layanan foreground
+Belum tersedia dan tidak berjalan: deteksi kata pemicu “Hey TARA”, penggunaan mikrofon, layanan foreground, speech-to-text, respons Text-to-Speech, AI percakapan, pencarian web, pengingat, pembukaan aplikasi, pembacaan notifikasi, atau penyusunan balasan. Aplikasi Tahap A tidak meminta izin mikrofon dan tidak merekam audio.
 
-Layanan mikrofon foreground dapat dimulai dari aplikasi yang terlihat. Notifikasi tetap menandakan penggunaan mikrofon dan menyediakan tombol berhenti. Aplikasi meminta izin notifikasi dan mikrofon sebelum mulai; proses deteksi tetap lokal. Partial wakelock dipakai supaya pemrosesan dapat berjalan saat layar padam, sehingga baterai dapat lebih cepat habis. Hentikan layanan setelah pengujian.
+## Kompatibilitas
 
-Tahap ini hanya menguji layar mati/terkunci setelah layanan dimulai manual. Belum ada auto-start setelah reboot, jaminan berjalan terus, perintah suara, AI, atau respons TTS. Android/XOS masih dapat menghentikan layanan.
+- Minimum Android: 8.0 (API 26).
+- Target SDK: 35.
+- APK debug dibatasi ke ABI `arm64-v8a`, sesuai perangkat ARM64 seperti Infinix X6831.
+- Kompilasi menggunakan JDK 17 dan Android SDK 35.
 
-## Build
+## Build lokal
 
-Workflow **Build TARA wake-word prototype** berjalan manual di GitHub Actions, mengambil sherpa-onnx pada revisi yang dipatok, memeriksa SHA-256 model, dan membuat APK debug ARM64. Artifact privat kedaluwarsa setelah tiga hari. Build memakai kuota GitHub Actions akun jika kuota gratis habis.
+Buka repository ini menggunakan Android Studio versi stabil, sinkronkan Gradle, lalu jalankan konfigurasi `app`. Untuk build dari terminal:
 
-Setiap build cloud memakai signing key debug sementara. Sebelum memasang build baru, hapus versi TARA prototipe yang lebih lama agar tanda tangan APK tidak bertabrakan.
+```sh
+./gradlew --no-daemon :app:assembleDebug
+```
 
+APK debug dihasilkan di `app/build/outputs/apk/debug/app-debug.apk`. Build debug ditandatangani dengan debug key lokal dan tidak dimaksudkan untuk distribusi Play Store.
 
-## Upgrade v1: respons suara
+## Build melalui GitHub Actions
 
-Setelah wake word terdeteksi, aplikasi mencoba mengucapkan respons singkat
-"Ya, aku di sini." menggunakan Android TextToSpeech dengan bahasa Indonesia.
-Ketersediaan dan suara bahasa Indonesia bergantung pada mesin TTS yang terpasang
-di perangkat. Jika mesin atau data bahasa tidak tersedia, deteksi wake word
-tetap berjalan tanpa respons suara.
+1. Buka tab **Actions** di repository.
+2. Pilih workflow **Build TARA Android**, lalu tekan **Run workflow**.
+3. Setelah build berhasil, unduh artifact `tara-debug-arm64` dari halaman run.
+4. Pindahkan APK ke ponsel dan buka file untuk memasangnya. Android mungkin meminta izin memasang aplikasi dari sumber tersebut.
 
-Catatan: perubahan ini adalah source patch, belum merupakan APK yang berhasil
-dibangun atau diuji pada perangkat. Uji langsung di perangkat tetap diperlukan.
+Workflow menyiapkan JDK 17 dan Android SDK 35, membangun APK debug, lalu mengunggah artifact. Workflow Tahap A belum mengunduh model karena integrasi sherpa-onnx belum dilakukan.
 
-## Tahap A: perbaikan fondasi
+## Tahapan berikutnya
 
-- Deklarasi `<queries>` TTS_SERVICE, pesan error TTS, dan tombol Tes Suara.
-- Penanganan Stop, sinkronisasi status, dan pergantian thread audio diperbaiki.
+- **Tahap B:** sherpa-onnx Keyword Spotter lokal, model serta keyword yang checksum dan konfigurasinya diverifikasi, izin mikrofon, foreground service, notifikasi Stop, AudioRecord, dan wakelock. Fitur ini tidak boleh dinyatakan berfungsi sebelum model serta build-nya diverifikasi.
+- **Tahap C:** Android TextToSpeech untuk jawaban “Ya, aku di sini.” dan tombol uji suara.
+- **Tahap D:** modul yang dapat dikembangkan untuk STT, percakapan AI, pencarian, pengingat, aksi aplikasi, notifikasi, dan balasan pesan. Fitur-fitur itu memerlukan implementasi dan persetujuan pengguna yang sesuai sebelum digunakan.
 
-Belum dikompilasi atau diuji di perangkat saat source ini dibuat.
-
-## Pindah ke repository baru
-
-Salin semua file dengan path yang sama, termasuk `.github/workflows/`.
-Package aplikasi tetap `com.utaraintellegance.tara`. Jalankan workflow
-**Build TARA wake-word prototype** dari tab Actions.
+Fitur mikrofon kelak harus selalu tampak melalui izin dan notifikasi layanan foreground. TARA tidak boleh meminta atau menyimpan password, PIN, maupun OTP; tindakan penting harus meminta konfirmasi dan kontrol berhenti harus tersedia.
