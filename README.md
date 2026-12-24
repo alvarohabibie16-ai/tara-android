@@ -7,7 +7,8 @@ TARA adalah aplikasi Android berbahasa Indonesia untuk asisten pribadi. Package:
 - **Tahap A — fondasi Android:** tersedia dan sudah berhasil dikompilasi melalui GitHub Actions.
 - **Tahap B — wake word lokal:** APK berhasil dibangun dan diverifikasi memuat sherpa-onnx KWS, model GigaSpeech, konfigurasi token, foreground service, izin mikrofon/notifikasi, notifikasi Stop, `AudioRecord`, dan wakelock. Deteksi aktual dan kestabilan pada Infinix X6831 belum diuji langsung.
 - **Tahap C — Text-to-Speech:** respons “Ya, aku di sini.” dan tombol uji suara sudah dikompilasi. Ketersediaan bahasa Indonesia bergantung pada mesin dan data TTS di perangkat; pemutaran belum diuji langsung.
-- **Tahap D — arsitektur:** kontrak modul untuk STT, percakapan, pencarian, pengingat, peluncur aplikasi, pembaca notifikasi, draf balasan, serta gerbang konfirmasi tersedia. Belum ada implementasi untuk kemampuan-kemampuan tersebut.
+- **Tahap D — perintah suara dasar:** setelah wake word, TARA melepas `AudioRecord`/KeywordSpotter sebelum TTS dan SpeechRecognizer, mengenali waktu/tanggal/bantuan/kamera/pengaturan/berhenti, lalu mengembalikan wake word setelah TTS selesai. Pengenalan offline Indonesia diperiksa terlebih dahulu; jalur online hanya dipakai jika pengguna menyetujuinya. Build source berhasil, tetapi percakapan audio belum diuji pada perangkat.
+- **Tahap D — modul berikutnya:** kontrak untuk percakapan AI, pencarian web, pengingat, pembaca notifikasi, draf balasan, serta gerbang konfirmasi tersedia; implementasi tersebut belum ada.
 
 Model KWS yang dipilih dilatih dengan GigaSpeech berbahasa Inggris. Arsip model memiliki checksum SHA-256 yang diverifikasi, dan token BPE `▁HE Y ▁TA RA` cocok dengan token `▁HE`, `Y`, `▁TA`, `RA` di vocabulary model. Itu memverifikasi konfigurasi aset, bukan akurasi pengenalan di perangkat atau berbagai aksen.
 
@@ -17,7 +18,8 @@ Model KWS yang dipilih dilatih dengan GigaSpeech berbahasa Inggris. Arsip model 
 - Model `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`: SHA-256 arsip `f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a`.
 - Workflow sukses pada 24 Desember 2026: APK debug 43,524,036 byte; pemeriksaan ZIP, application ID, library `arm64-v8a`, dan file model di dalam APK berhasil.
 - Model memproses sampel audio lokal; audio tidak dikirim ke jaringan atau disimpan oleh aplikasi.
-- Batas yang belum diverifikasi: kualitas deteksi dunia nyata, perilaku saat layar terkunci di XOS, kebijakan pembatasan baterai OEM, dan ketersediaan suara Indonesia pada ponsel target.
+- Perintah kamera/pengaturan saat TARA berada di latar belakang menunggu ketukan tombol tindakan di notifikasi; ini menghindari peluncuran Activity otomatis dari background yang dibatasi Android.
+- Batas yang belum diverifikasi: kualitas STT dan wake-word pada perangkat, layanan recognition offline Bahasa Indonesia yang terpasang, perilaku layar terkunci di XOS, kebijakan pembatasan baterai OEM, dan suara Indonesia di mesin TTS ponsel.
 
 ## Kompatibilitas dan privasi
 
@@ -47,9 +49,11 @@ APK debug berada di `app/build/outputs/apk/debug/app-debug.apk`. APK debug memak
 3. Unduh artifact `tara-debug-arm64` dari halaman run; artifact tersedia selama tujuh hari.
 4. Pasang `app-debug.apk` pada ponsel ARM64. Jika diminta, izinkan instalasi dari sumber tempat APK dibuka.
 5. Buka TARA, tekan **Tes suara** untuk memeriksa mesin TTS, lalu tekan **Mulai deteksi Hey TARA** dan setujui izin mikrofon serta notifikasi.
-6. Untuk berhenti, tekan **Hentikan TARA** di aplikasi atau **Stop** di notifikasi.
+6. Jika pengenalan Bahasa Indonesia offline tidak tersedia, pilih **Setuju untuk perintah** hanya jika bersedia audio perintah diproses oleh layanan pengenalan Android melalui internet, atau pilih **Wake word saja** untuk tetap memakai wake word tanpa STT online.
+7. Ucapkan “Hey TARA”, tunggu “Ya, aku di sini.” selesai, lalu ucapkan perintah seperti “Jam berapa sekarang?”.
+8. Untuk berhenti, katakan “Berhenti” untuk kembali ke standby wake word; atau tekan **Hentikan TARA** di aplikasi maupun **Stop** di notifikasi untuk mematikan layanan sepenuhnya.
 
-Kegagalan unduhan, checksum, atau kompilasi membuat workflow gagal dan menampilkan langkah yang bermasalah.
+Artifact hasil tahap ini bernama `tara-stage-d-arm64`. Kegagalan unduhan, checksum, atau kompilasi membuat workflow gagal dan menampilkan langkah yang bermasalah.
 
 ## Fitur belum dibuat
 

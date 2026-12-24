@@ -50,6 +50,7 @@ jobs:
           test -s "$apk" || { echo "::error::Debug APK was not produced."; exit 1; }
           unzip -tq "$apk"
           listing="$(unzip -l "$apk")"
+          grep -Eq 'classes[0-9]*\.dex' <<<"$listing"
           grep -Fq 'lib/arm64-v8a/libsherpa-onnx-jni.so' <<<"$listing"
           grep -Fq 'lib/arm64-v8a/libonnxruntime.so' <<<"$listing"
           grep -Fq 'assets/kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.onnx' <<<"$listing"
@@ -59,7 +60,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tara-debug-arm64
+          name: tara-stage-d-arm64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
